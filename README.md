@@ -33,6 +33,10 @@
 - [`records/replay-flaky-wait.md`](records/replay-flaky-wait.md)：首次成功后失败，但暂不提前烧桥；
 - [`records/whatif-flaky-burn-early.md`](records/whatif-flaky-burn-early.md)：同样失败未来中首次成功后立即烧桥的反事实。
 
+另有一套离线备存册**抽验保证**演示（见下文「抽验保证」）：
+
+- [`records/sampling-guarantee.md`](records/sampling-guarantee.md)：两张券、欠检两册的委托最坏会漏过多少。
+
 ## 一键运行
 
 ```bash
@@ -42,10 +46,11 @@
 它会：
 
 1. 重新生成示例第六代包和批准摘要；
-2. 运行 8 个单元测试；
+2. 运行 34 个单元测试；
 3. 实际执行验收脚本并改写 `records/acceptance-demo.md`；
 4. 用三台模拟机重放两种未来和一个提前烧桥反事实；
-5. 生成 `records/summary.md`。
+5. 生成 `records/summary.md`；
+6. 实际执行两券抽验委托场景并生成 `records/sampling-guarantee.md`。
 
 只跑测试：
 
@@ -188,6 +193,76 @@ python3 -m museum_update --state-dir /tmp/museum-lab operate M2 \
 ```
 
 机器已停用、最近开机失败/被阻止，或当前代次已被班点策略禁止时，操作会被拒绝。
+
+## 抽验保证（离线备存册）
+
+图录所委托馆内更新台为离线备存册订一档抽验保证。所有册及状态都是合成数据；
+完整实际输出见 [`records/sampling-guarantee.md`](records/sampling-guarantee.md)。
+
+**先给结论**：馆层、校层各两册、批中至少两册欠检、预算只有两张券（每查一册耗一券）时，
+唯一可签的配置是两边各抽一册，完全漏过的最坏概率恰为 **1/4**
+（只在坏册一边各一本时还有机会全漏）。接班版让校层变为三册后，仍只两张券，
+最好的分配也只能压到 1/3，委托不能承诺；错按旧总体受理、预算降到一券，同样不能承诺。
+
+### 总体封存（季结）
+
+```bash
+python3 -m museum_update --state-dir /tmp/museum-lab sampling-seal \
+  --machine M2 \
+  --agreement inputs/archiving-agreement.json \
+  --checkins inputs/volume-checkins.json
+```
+
+按**真实在岗读件组件**（追溯实际现役槽的代次）和**本季获准的归档约定**，
+结合**已经点收入柜的实体册据**封出总体：
+
+- 同一册有重打收据仍只算一个；不同存放层的同名册分开；
+- 入柜件无法定位或层别互相抵触的，整个相关批次先补证，不计入总体；
+- 只在备槽适用的寄存条款不计入，并在查询中说明原因；
+- 同一季度可多次封存（接班后总体会变），每次封存是一个带摘要的版本。
+
+```bash
+# 库管查询：一季有哪些能抽的册、各在哪层、为何有的没计入
+python3 -m museum_update --state-dir /tmp/museum-lab sampling-query --quarter 2026Q4
+```
+
+### 稽核与核保
+
+委托条款用事先固定的抽数：各层在本层实体里等概率、不放回地选，层间抽签独立。
+批中至少 D 册应受复检，如何分散在各层并不知道。
+
+```bash
+# 稽核员为拟议分层抽数给出完全漏过的最坏概率及一种达到它的分布（精确分数）
+python3 -m museum_update --state-dir /tmp/museum-lab sampling-audit \
+  --quarter 2026Q4 --min-bad 2 --samples 馆层:1 --samples 校层:1
+
+# 核保：从满足保证上界的开库法中，选总工时最少、再按层号顺序抽数最小的配置
+python3 -m museum_update --state-dir /tmp/museum-lab sampling-plan \
+  --commission inputs/sampling-commission.json
+```
+
+委托方在委托文件中给出各层可开库册数、单册查验工时和总预算
+（[`inputs/sampling-commission.json`](inputs/sampling-commission.json)）。
+预算内压不到上界时登记**不能承诺**（退出码 4），并给出预算内最好可达的最坏概率。
+
+### 一次性抽签、重开与承保提取
+
+```bash
+# 订好才封一次抽签顺序；缺册要报告本次保证无法兑现（退出码 5），不能从别层另抽当成功
+python3 -m museum_update --state-dir /tmp/museum-lab sampling-draw \
+  --commission-id AUD-2026Q4-01 [--missing 校-102]
+
+# 出票人重开原季：查看选了什么、依据哪份总体
+python3 -m museum_update --state-dir /tmp/museum-lab sampling-reopen \
+  --commission-id AUD-2026Q4-01
+
+# 承保批准从内柜提取本次分层实抽的册号和原始随机凭据，并重算核对
+python3 -m museum_update --state-dir /tmp/museum-lab sampling-extract \
+  --commission-id AUD-2026Q4-01
+```
+
+抽签凭据（种子、算法、各层实抽册号）原子写入 `<state-dir>/sampling/<委托号>-draw.json`，
+摘要登记进控制器状态；提取时会校验文件摘要并按原始随机凭据重算抽签结果。
 
 ## 掉电恢复
 

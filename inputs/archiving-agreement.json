@@ -1,0 +1,35 @@
+{
+  "schema": "museum-archiving-agreement/v1",
+  "agreement_id": "ARCH-2026Q4-01",
+  "quarter": "2026Q4",
+  "approved": true,
+  "note": "本季获准的归档约定；寄存条款按在岗读件组件代次适用。",
+  "clauses": [
+    {
+      "clause_id": "C-GUAN-01",
+      "layer": "馆层",
+      "volumes": ["馆-001", "馆-002"],
+      "applies_to_readers": ["gen5", "gen6"]
+    },
+    {
+      "clause_id": "C-JIAO-01",
+      "layer": "校层",
+      "volumes": ["校-101", "校-102"],
+      "applies_to_readers": ["gen5", "gen6"]
+    },
+    {
+      "clause_id": "C-JIAO-02",
+      "layer": "校层",
+      "volumes": ["校-103"],
+      "applies_to_readers": ["gen6"],
+      "note": "只在第六代读件组件在岗时适用；第五代在岗期间该组件仅装于备槽。"
+    },
+    {
+      "clause_id": "C-GUAN-02",
+      "layer": "馆层",
+      "volumes": ["馆-003"],
+      "applies_to_readers": ["gen5", "gen6"],
+      "note": "约定在册，但本季尚未点收入柜。"
+    }
+  ]
+}

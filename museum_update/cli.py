@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from . import controller
+from . import controller, sampling
 from .errors import CtlError, PowerCut
 from .packages import verify_package
 from .report import (
@@ -239,6 +239,133 @@ def cmd_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def _parse_samples(items: list[str]) -> Dict[str, int]:
+    samples: Dict[str, int] = {}
+    for item in items:
+        if ":" not in item:
+            raise CtlError(f"--samples 需要 层名:抽数 形式，收到: {item}")
+        name, _, count = item.rpartition(":")
+        try:
+            value = int(count)
+        except ValueError as exc:
+            raise CtlError(f"抽数必须是整数: {item}") from exc
+        if value < 0:
+            raise CtlError(f"抽数不能为负: {item}")
+        samples[name] = value
+    return samples
+
+
+def cmd_sampling_seal(args: argparse.Namespace) -> int:
+    store = _store(args)
+    state = _load_state(store)
+    population = sampling.seal_population(
+        store,
+        state,
+        agreement_path=args.agreement,
+        checkins_path=args.checkins,
+        machine_id=args.machine,
+        base_dir=Path.cwd(),
+    )
+    if args.json:
+        _print_json(population)
+    else:
+        if population.get("reused"):
+            print("ℹ️ 总体与已封存版本一致，沿用原版本。")
+        print(sampling.format_population_query(population))
+    return 0
+
+
+def cmd_sampling_query(args: argparse.Namespace) -> int:
+    state = _load_state(_store(args))
+    population = sampling.get_population(state, args.quarter, args.version)
+    if args.json:
+        _print_json(population)
+    else:
+        print(sampling.format_population_query(population))
+    return 0
+
+
+def cmd_sampling_audit(args: argparse.Namespace) -> int:
+    state = _load_state(_store(args))
+    population = sampling.get_population(state, args.quarter, args.version)
+    proposed = _parse_samples(args.samples)
+    layer_names = sorted(population["layers"])
+    unknown = sorted(set(proposed) - set(layer_names))
+    if unknown:
+        raise CtlError(f"总体中没有这些层: {'、'.join(unknown)}")
+    sizes = [int(population["layer_sizes"][name]) for name in layer_names]
+    samples = [int(proposed.get(name, 0)) for name in layer_names]
+    worst, dist = sampling.worst_case_miss(sizes, samples, args.min_bad)
+    if args.json:
+        _print_json(
+            {
+                "quarter": args.quarter,
+                "population_version": population["version"],
+                "layers": layer_names,
+                "layer_sizes": sizes,
+                "samples": samples,
+                "min_bad": args.min_bad,
+                "worst_case_miss": f"{worst.numerator}/{worst.denominator}",
+                "achieving_distribution": dict(zip(layer_names, dist)),
+            }
+        )
+    else:
+        print(
+            sampling.format_audit_result(
+                layer_names, sizes, samples, args.min_bad, worst, dist
+            )
+        )
+    return 0
+
+
+def cmd_sampling_plan(args: argparse.Namespace) -> int:
+    store = _store(args)
+    state = _load_state(store)
+    commission = _load_json_file(args.commission)
+    record = sampling.register_commission_plan(
+        store, state, commission, population_version=args.population_version
+    )
+    if args.json:
+        _print_json(record)
+    else:
+        print(sampling.format_plan_result(record))
+    return 0 if record["status"] == "planned_signable" else 4
+
+
+def cmd_sampling_draw(args: argparse.Namespace) -> int:
+    store = _store(args)
+    state = _load_state(store)
+    draw = sampling.seal_draw(
+        store, state, args.commission_id, missing=args.missing or []
+    )
+    if args.json:
+        _print_json(draw)
+    else:
+        print(sampling.format_draw_result(draw))
+    return 0 if draw["status"] == "fulfillable" else 5
+
+
+def cmd_sampling_reopen(args: argparse.Namespace) -> int:
+    state = _load_state(_store(args))
+    bundle = sampling.reopen_commission(state, args.commission_id)
+    if args.json:
+        _print_json(bundle)
+    else:
+        print(sampling.format_reopen(bundle))
+    return 0
+
+
+def cmd_sampling_extract(args: argparse.Namespace) -> int:
+    store = _store(args)
+    state = _load_state(store)
+    result = sampling.extract_draw(store, state, args.commission_id)
+    if args.json:
+        _print_json(result)
+    else:
+        print(sampling.format_extract(result))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="museum_update",
@@ -335,6 +462,68 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("report", help="输出全部 Markdown 记录")
     p.set_defaults(func=cmd_report)
+
+    p = sub.add_parser(
+        "sampling-seal",
+        help="季结封存抽验总体：在岗读件组件 + 本季获准约定 + 已入柜册据",
+    )
+    p.add_argument("--machine", required=True, help="以哪台机器实际在岗的读件组件封存")
+    p.add_argument("--agreement", required=True, help="本季获准的归档约定 JSON")
+    p.add_argument("--checkins", required=True, help="已点收入柜的实体册据 JSON")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_sampling_seal)
+
+    p = sub.add_parser("sampling-query", help="库管查询一季有哪些能抽的册、各在哪层及未计入原因")
+    p.add_argument("--quarter", required=True)
+    p.add_argument("--version", type=int, default=None, help="总体版本；默认当前版本")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_sampling_query)
+
+    p = sub.add_parser("sampling-audit", help="稽核员为拟议分层抽数给出最坏完全漏过概率（精确分数）")
+    p.add_argument("--quarter", required=True)
+    p.add_argument("--version", type=int, default=None)
+    p.add_argument("--min-bad", type=int, required=True, help="批中至少应受复检的册数 D")
+    p.add_argument(
+        "--samples",
+        action="append",
+        default=[],
+        required=True,
+        help="拟议抽数，形式 层名:抽数，可重复；未提的层按 0 计",
+    )
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_sampling_audit)
+
+    p = sub.add_parser("sampling-plan", help="按委托条款核保：满足上界则订好配置，否则登记不能承诺")
+    p.add_argument("--commission", required=True, help="抽验委托 JSON")
+    p.add_argument(
+        "--population-version",
+        type=int,
+        default=None,
+        help="按哪个版本的总体受理；默认当前版本（用旧版本会标注为过期总体）",
+    )
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_sampling_plan)
+
+    p = sub.add_parser("sampling-draw", help="订好后封一次抽签顺序；缺册则本次保证无法兑现")
+    p.add_argument("--commission-id", required=True)
+    p.add_argument(
+        "--missing",
+        action="append",
+        default=[],
+        help="开库时发现缺失的册（册号或册名），可重复；抽中缺册即无法兑现，不从别层补抽",
+    )
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_sampling_draw)
+
+    p = sub.add_parser("sampling-reopen", help="出票人重开原季：查看选了什么、依据哪份总体")
+    p.add_argument("--commission-id", required=True)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_sampling_reopen)
+
+    p = sub.add_parser("sampling-extract", help="承保批准从内柜提取实抽册号和原始随机凭据并重算核对")
+    p.add_argument("--commission-id", required=True)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_sampling_extract)
     return parser
 
 

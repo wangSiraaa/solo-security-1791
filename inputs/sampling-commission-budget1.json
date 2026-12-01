@@ -1,0 +1,13 @@
+{
+  "schema": "museum-sampling-commission/v1",
+  "commission_id": "AUD-2026Q4-03",
+  "quarter": "2026Q4",
+  "min_bad": 2,
+  "guarantee_bound": "1/4",
+  "budget": 1,
+  "note": "反事实：仍按两册对两册受理，但工时预算降到一券。",
+  "layers": [
+    {"layer": "馆层", "openable": 2, "cost_per_volume": 1},
+    {"layer": "校层", "openable": 2, "cost_per_volume": 1}
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "schema": "museum-volume-checkins/v1",
+  "note": "合成数据：本季已点收入柜的实体册据。",
+  "batches": [
+    {
+      "batch_id": "B-2601",
+      "receipts": [
+        {"receipt_id": "RC-2601-01", "volume_id": "G-0001", "name": "馆-001", "layer": "馆层", "locator": "柜甲/格1"},
+        {"receipt_id": "RC-2601-02", "volume_id": "G-0002", "name": "馆-002", "layer": "馆层", "locator": "柜甲/格2"},
+        {"receipt_id": "RC-2601-02R", "volume_id": "G-0002", "name": "馆-002", "layer": "馆层", "locator": "柜甲/格2", "note": "重打收据"}
+      ]
+    },
+    {
+      "batch_id": "B-2602",
+      "receipts": [
+        {"receipt_id": "RC-2602-01", "volume_id": "J-0101", "name": "校-101", "layer": "校层", "locator": "柜乙/格1"},
+        {"receipt_id": "RC-2602-02", "volume_id": "J-0102", "name": "校-102", "layer": "校层", "locator": "柜乙/格2"},
+        {"receipt_id": "RC-2602-03", "volume_id": "J-0103", "name": "校-103", "layer": "校层", "locator": "柜乙/格3"}
+      ]
+    },
+    {
+      "batch_id": "B-2603",
+      "receipts": [
+        {"receipt_id": "RC-2603-01", "volume_id": "T-0201", "name": "特-201", "layer": "特藏层", "locator": null},
+        {"receipt_id": "RC-2603-02", "volume_id": "T-0202", "name": "特-202", "layer": "特藏层", "locator": "柜丙/格1"}
+      ]
+    }
+  ]
+}

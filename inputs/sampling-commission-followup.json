@@ -1,0 +1,13 @@
+{
+  "schema": "museum-sampling-commission/v1",
+  "commission_id": "AUD-2026Q4-02",
+  "quarter": "2026Q4",
+  "min_bad": 2,
+  "guarantee_bound": "1/4",
+  "budget": 2,
+  "note": "接班后的同一委托条款：校层已多一册已入柜实体，仍只有两张券。",
+  "layers": [
+    {"layer": "馆层", "openable": 2, "cost_per_volume": 1},
+    {"layer": "校层", "openable": 2, "cost_per_volume": 1}
+  ]
+}

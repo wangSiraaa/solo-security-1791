@@ -27,6 +27,7 @@ class Store:
         self.state_path = self.root / "controller-state.json"
         self.journal_path = self.root / "journal.jsonl"
         self.slots_root = self.root / "slots"
+        self.sampling_root = self.root / "sampling"
 
     def ensure_dirs(self) -> None:
         self.root.mkdir(parents=True, exist_ok=True)
@@ -61,6 +62,19 @@ class Store:
             fh.write(line)
             fh.flush()
             os.fsync(fh.fileno())
+
+    def write_json_atomic(self, path: Path, value: Dict[str, Any]) -> str:
+        """Atomically write a JSON document under the state dir; return its digest."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        with tmp.open("w", encoding="utf-8") as fh:
+            json.dump(value, fh, ensure_ascii=False, indent=2, sort_keys=True)
+            fh.write("\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+        self._fsync_directory(path.parent)
+        return sha256_file(path)
 
     @staticmethod
     def _fsync_directory(path: Path) -> None:
